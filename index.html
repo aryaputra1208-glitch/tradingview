@@ -51,7 +51,10 @@ button,input,select{font:inherit;color:inherit}
 .sub{color:var(--mute);font-size:12px;font-weight:600}
 #posForm input{width:110px;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:4px 6px}
 #posForm label{justify-content:space-between}
-@media(max-width:800px){body{grid-template-columns:44px 1fr;grid-template-areas:"top top" "tools chart"}.side{display:none}}
+body.nows{grid-template-columns:44px 1fr;grid-template-areas:"top top" "tools chart"}
+body.nows .side{display:none}
+@media(max-width:800px){body{grid-template-columns:44px 1fr;grid-template-areas:"top top" "tools chart"}.side{display:none}
+body.wsopen{grid-template-columns:44px 1fr 220px;grid-template-areas:"top top top" "tools chart side"}body.wsopen .side{display:flex}}
 </style>
 </head>
 <body>
@@ -66,13 +69,15 @@ button,input,select{font:inherit;color:inherit}
   <div class="sep"></div>
   <button class="btn" id="magnet" title="Magnet: nempel ke OHLC">Magnet</button>
   <button class="btn" id="fibDefBtn" title="Setting default Fibonacci">Fib ⚙</button>
+  <span style="flex:1"></span>
+  <button class="btn" id="wsToggle" title="Buka/tutup watchlist">Watchlist</button>
 </div>
 
 <div class="tools" id="tools"></div>
 <div id="chart"><div class="status" id="status">Memuat…</div></div>
 
 <div class="side">
-  <h3>Watchlist <button class="btn" id="addWl" title="Tambah koin aktif ke watchlist">+ Tambah</button></h3>
+  <h3>Watchlist <span><button class="btn" id="addWl" title="Tambah koin aktif ke watchlist">+ Tambah</button><button class="btn" id="wsClose" title="Tutup watchlist">✕</button></span></h3>
   <div class="wl" id="wl"></div>
   <div class="foot">
     <div>Drawing tersimpan otomatis di browser ini. Klik kanan / Delete untuk hapus drawing.</div>
@@ -674,6 +679,20 @@ async function refreshTick(){
 }
 
 /* ---------- start ---------- */
+/* watchlist panel open/close (remembered) */
+const narrow = () => window.matchMedia('(max-width:800px)').matches;
+let wsOpen = store.get('wsOpen', true);
+function applyWs(){
+  document.body.classList.toggle('nows', !wsOpen);
+  document.body.classList.toggle('wsopen', wsOpen && narrow());
+  $('wsToggle').classList.toggle('on', wsOpen);
+  setTimeout(() => chart.resize(), 0);
+}
+$('wsToggle').onclick = () => { wsOpen = !wsOpen; store.set('wsOpen', wsOpen); applyWs() };
+$('wsClose').onclick = () => { wsOpen = false; store.set('wsOpen', false); applyWs() };
+window.addEventListener('resize', applyWs);
+applyWs();
+
 applyInds();
 loadInfo().then(load);
 refreshTick(); setInterval(refreshTick, 15000);
