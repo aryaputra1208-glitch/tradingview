@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Arya Chart</title>
+<meta name="description" content="Chart crypto pribadi: data Binance, drawing tanpa batas, Fibonacci, dan Long/Short position tool.">
 <style>
 :root{--bg:#0e1116;--panel:#151a21;--line:#232a33;--ink:#d6dbe1;--mute:#7d8794;--acc:#2f81f7;--up:#26a69a;--dn:#ef5350}
 *{box-sizing:border-box;min-width:0}
@@ -229,7 +230,8 @@ function saveDrawings(){
   for (const id of tracked){
     const o = chart.getOverlayById(id);
     if (!o) continue;
-    list.push({name:o.name, points:o.points.map(p => ({timestamp:p.timestamp, value:p.value})), extendData:o.extendData ?? null});
+    const pts = isPos(o.name) ? o.points.slice(0, 3) : o.points;
+    list.push({name:o.name, points:pts.map(p => ({timestamp:p.timestamp, value:p.value})), extendData:o.extendData ?? null});
   }
   store.set(dKey(), list);
   $('drawCount').textContent = list.length + ' drawing di ' + symbol;
@@ -240,7 +242,7 @@ const handlers = {
     if (isPos(overlay.name) && overlay.points.length < 3) expandPos(overlay);
     setTimeout(saveDrawings); return false
   },
-  onPressedMoveEnd: () => { setTimeout(saveDrawings); return false },
+  onPressedMoveEnd: ({overlay}) => { if (overlay.points[3]) delete overlay.points[3].dragging; setTimeout(saveDrawings); return false },
   onRemoved: ({overlay}) => { tracked.delete(overlay.id); if (selectedId === overlay.id) selectedId = null; setTimeout(saveDrawings); return false },
   onSelected: ({overlay}) => { selectedId = overlay.id; return false },
   onDeselected: () => { selectedId = null; return false },
@@ -451,12 +453,25 @@ const posTemplate = name => ({
     if (points.length < 3) return;
     if (performPointIndex === 0){
       for (const i of [1,2]){ points[i].timestamp = points[0].timestamp; points[i].dataIndex = points[0].dataIndex }
+    } else if (performPointIndex === 3){
+      points[3].dragging = true; points[3].value = points[0].value;   /* right-edge handle: width only */
     } else {
       const p = points[performPointIndex]; p.timestamp = points[0].timestamp; p.dataIndex = points[0].dataIndex;
     }
   },
-  createPointFigures:({overlay, coordinates, barSpace, precision, yAxis}) => {
+  createPointFigures:({overlay, coordinates, barSpace, precision, xAxis, yAxis}) => {
     if (!coordinates.length || !yAxis) return [];
+    if (!overlay.extendData) overlay.extendData = clone(POS_BUILTIN);
+    const pts0 = overlay.points;
+    /* 4th point = handle on the right edge to drag the box width (stored as bars in extendData) */
+    if (pts0.length >= 3 && xAxis){
+      const idx0 = xAxis.convertFromPixel(coordinates[0].x);
+      if (pts0[3] && pts0[3].dragging && coordinates[3]){
+        overlay.extendData.bars = Math.max(3, Math.round((coordinates[3].x - coordinates[0].x) / barSpace.bar));
+      } else {
+        pts0[3] = {dataIndex: idx0 + Math.max(3, overlay.extendData.bars || 30), value: pts0[0].value};
+      }
+    }
     const st = Object.assign(clone(POS_BUILTIN), overlay.extendData || {});
     const dir = name === 'longPos' ? 1 : -1;
     const pts = overlay.points;
