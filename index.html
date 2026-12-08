@@ -251,9 +251,12 @@ const chart = klinecharts.init('chart', {
 window.addEventListener('resize', () => chart.resize());
 
 /* ---------- drawings ---------- */
-const dKey = () => 'draw_' + symbol;
+/* drawSym = the coin the drawings currently on the chart belong to.
+   Saving always goes to that coin, never to a coin that is still loading. */
+let drawSym = null;
+const dKey = () => 'draw_' + drawSym;
 function saveDrawings(){
-  if (loadingDrawings) return;
+  if (loadingDrawings || !drawSym) return;
   const list = [];
   for (const id of tracked){
     const o = chart.getOverlayById(id);
@@ -262,7 +265,7 @@ function saveDrawings(){
     list.push({name:o.name, points:pts.map(p => ({timestamp:p.timestamp, value:p.value})), extendData:o.extendData ?? null});
   }
   store.set(dKey(), list);
-  $('drawCount').textContent = list.length + ' drawing di ' + symbol;
+  $('drawCount').textContent = list.length + ' drawing di ' + drawSym;
 }
 const handlers = {
   onDrawEnd: ({overlay}) => {
@@ -271,7 +274,7 @@ const handlers = {
     setTimeout(saveDrawings); return false
   },
   onPressedMoveEnd: ({overlay}) => { if (overlay.points[3]) delete overlay.points[3].dragging; setTimeout(saveDrawings); return false },
-  onRemoved: ({overlay}) => { tracked.delete(overlay.id); if (selectedId === overlay.id) selectedId = null; setTimeout(saveDrawings); return false },
+  onRemoved: ({overlay}) => { tracked.delete(overlay.id); if (selectedId === overlay.id) selectedId = null; if (!loadingDrawings) setTimeout(saveDrawings); return false },
   onSelected: ({overlay}) => { selectedId = overlay.id; return false },
   onDeselected: () => { selectedId = null; return false },
   onDoubleClick: ({overlay}) => { if (overlay.name === 'fibTV') openFibFor(overlay.id); else if (isPos(overlay.name)) openPos(overlay.id); return false }
@@ -279,6 +282,7 @@ const handlers = {
 const mode = () => magnet ? 'strong_magnet' : 'normal';
 
 function startDraw(name){
+  if (drawSym !== symbol) return;   /* still loading the new coin */
   let extendData;
   if (name === 'fibTV') extendData = clone(fibDefault);
   if (isPos(name)) extendData = clone(posDefault);
@@ -288,9 +292,17 @@ function startDraw(name){
   }
   const nid = chart.createOverlay({name, mode:mode(), extendData, ...handlers});
 }
-function restoreDrawings(){
+function clearDrawings(){
+  saveDrawings();                 /* flush pending edits of the coin being left */
+  loadingDrawings = true;
   chart.removeOverlay();
-  tracked.clear();
+  tracked.clear(); selectedId = null;
+  loadingDrawings = false;
+  drawSym = null;
+}
+function restoreDrawings(){
+  clearDrawings();
+  drawSym = symbol;
   loadingDrawings = true;
   for (const d of store.get(dKey(), [])){
     const id = chart.createOverlay({name:d.name, points:d.points, extendData:d.extendData ?? undefined, mode:mode(), ...handlers});
@@ -623,6 +635,10 @@ async function load(){
   renderWl();
   $('status').textContent = 'Memuat ' + symbol + ' ' + tf + '…';
   if (ws){ ws.onclose = null; ws.close(); ws = null }
+  /* take the previous coin's candles and drawings off the chart right away,
+     so nothing from coin A can be drawn/edited/saved on coin B while it loads */
+  clearDrawings();
+  chart.clearData();
   try{
     const bars = await klines();
     if (seq !== loadSeq) return;
