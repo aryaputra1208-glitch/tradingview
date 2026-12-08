@@ -251,9 +251,34 @@ const chart = klinecharts.init('chart', {
 window.addEventListener('resize', () => chart.resize());
 
 /* ---------- drawings ---------- */
+/* Convert between candle time and chart index ourselves, extrapolating beyond
+   the loaded candles. (KLineChart clamps unknown times to the first/last candle,
+   which is what stretched boxes/fibs to the left edge.) */
+let dataTf = null;   /* timeframe of the candles currently on the chart */
+const TF_MS = {'1m':6e4,'5m':3e5,'15m':9e5,'1h':36e5,'4h':144e5,'1d':864e5,'1w':6048e5};
+function tsToIdx(ts){
+  const L = chart.getDataList(), n = L.length, iv = TF_MS[dataTf || tf];
+  if (!n || !Number.isFinite(ts)) return 0;
+  if (ts < L[0].timestamp) return -Math.round((L[0].timestamp - ts) / iv);
+  if (ts > L[n-1].timestamp) return n - 1 + Math.round((ts - L[n-1].timestamp) / iv);
+  let lo = 0, hi = n - 1;
+  while (lo < hi){ const m = (lo + hi + 1) >> 1; if (L[m].timestamp <= ts) lo = m; else hi = m - 1 }
+  return lo;
+}
+function idxToTs(i){
+  const L = chart.getDataList(), n = L.length, iv = TF_MS[dataTf || tf];
+  if (!n || !Number.isFinite(i)) return null;
+  i = Math.round(i);
+  if (i < 0) return L[0].timestamp + i * iv;
+  if (i > n - 1) return L[n-1].timestamp + (i - n + 1) * iv;
+  return L[i].timestamp;
+}
+const ptTs = p => Number.isFinite(p.dataIndex) ? idxToTs(p.dataIndex) : p.timestamp;
+
 /* drawSym = the coin the drawings currently on the chart belong to.
    Saving always goes to that coin, never to a coin that is still loading. */
 let drawSym = null;
+const origPts = new Map();   /* overlay id -> [{idx, ts}] as restored */
 const dKey = () => 'draw_' + drawSym;
 function saveDrawings(){
   if (loadingDrawings || !drawSym) return;
@@ -262,7 +287,14 @@ function saveDrawings(){
     const o = chart.getOverlayById(id);
     if (!o) continue;
     const pts = isPos(o.name) ? o.points.slice(0, 3) : o.points;
-    list.push({name:o.name, points:pts.map(p => ({timestamp:p.timestamp, value:p.value})), extendData:o.extendData ?? null});
+    /* keep the exact saved time for points the user didn't move (a 4h anchor stays 4h-exact even when saved from 1d/1w) */
+    const orig = origPts.get(id) || [];
+    const out = pts.map((p, i) => {
+      const ts = (orig[i] && orig[i].idx === p.dataIndex) ? orig[i].ts : ptTs(p);
+      return {timestamp:ts, value:p.value};
+    });
+    origPts.set(id, pts.map((p, i) => ({idx:p.dataIndex, ts:out[i].timestamp})));
+    list.push({name:o.name, points:out, extendData:o.extendData ?? null});
   }
   store.set(dKey(), list);
   $('drawCount').textContent = list.length + ' drawing di ' + drawSym;
@@ -292,21 +324,22 @@ function startDraw(name){
   }
   const nid = chart.createOverlay({name, mode:mode(), extendData, ...handlers});
 }
-function clearDrawings(){
-  saveDrawings();                 /* flush pending edits of the coin being left */
+function clearDrawings(flush = true){
+  if (flush) saveDrawings();      /* flush pending edits of the coin being left */
   loadingDrawings = true;
   chart.removeOverlay();
-  tracked.clear(); selectedId = null;
+  tracked.clear(); origPts.clear(); selectedId = null;
   loadingDrawings = false;
   drawSym = null;
 }
-function restoreDrawings(){
-  clearDrawings();
+function restoreDrawings(flush = true){
+  clearDrawings(flush);
   drawSym = symbol;
   loadingDrawings = true;
   for (const d of store.get(dKey(), [])){
-    const id = chart.createOverlay({name:d.name, points:d.points, extendData:d.extendData ?? undefined, mode:mode(), ...handlers});
-    if (id) tracked.add(id);
+    const points = (d.points || []).map(p => ({dataIndex:tsToIdx(p.timestamp), value:p.value}));
+    const id = chart.createOverlay({name:d.name, points, extendData:d.extendData ?? undefined, mode:mode(), ...handlers});
+    if (id){ tracked.add(id); origPts.set(id, points.map((p, i) => ({idx:p.dataIndex, ts:d.points[i].timestamp}))) }
   }
   loadingDrawings = false;
   $('drawCount').textContent = tracked.size + ' drawing di ' + symbol;
@@ -469,8 +502,8 @@ function expandPos(o){
   const e = o.points[0], st = Object.assign(clone(POS_BUILTIN), o.extendData || {});
   const dir = o.name === 'longPos' ? 1 : -1;
   const tp = e.value * (1 + dir * st.tpPct / 100), sl = e.value * (1 - dir * st.slPct / 100);
-  chart.overrideOverlay({id:o.id, points:[
-    {timestamp:e.timestamp, value:e.value}, {timestamp:e.timestamp, value:tp}, {timestamp:e.timestamp, value:sl}]});
+  const P = v => ({timestamp:e.timestamp, dataIndex:e.dataIndex, value:v});
+  chart.overrideOverlay({id:o.id, points:[P(e.value), P(tp), P(sl)]});
 }
 function posCalc(name, entry, tp, sl, st){
   const dir = name === 'longPos' ? 1 : -1;
@@ -569,9 +602,10 @@ $('posClose').onclick = closePos;
 $('posModal').addEventListener('click', e => { if (e.target.id === 'posModal') closePos() });
 $('posApply').onclick = () => {
   const o = chart.getOverlayById(posEditId); if (!o) return closePos();
-  const v = posFormVals(), t = o.points[0].timestamp;
+  const v = posFormVals(), p0 = o.points[0];
+  const P = val => ({timestamp:p0.timestamp, dataIndex:p0.dataIndex, value:val});
   const st = Object.assign(clone(POS_BUILTIN), o.extendData || {}, {bars:Math.max(3, Math.round(v.bars)), acct:v.acct, risk:v.risk});
-  chart.overrideOverlay({id:o.id, extendData:st, points:[{timestamp:t, value:v.entry}, {timestamp:t, value:v.tp}, {timestamp:t, value:v.sl}]});
+  chart.overrideOverlay({id:o.id, extendData:st, points:[P(v.entry), P(v.tp), P(v.sl)]});
   saveDrawings(); closePos();
 };
 $('posDefBtn').onclick = () => {
@@ -623,7 +657,14 @@ async function klines(endTime){
 }
 chart.setLoadDataCallback(async ({type, data, callback}) => {
   if (type !== 'forward' || !data){ callback([], false); return }
-  try{ const older = await klines(data.timestamp - 1); callback(older, older.length === 1000) }
+  try{
+    const seq = loadSeq;
+    const older = await klines(data.timestamp - 1);
+    if (seq !== loadSeq){ callback([], false); return }
+    saveDrawings();                         /* save with the current indexes… */
+    callback(older, older.length === 1000);
+    if (older.length) setTimeout(() => { if (seq === loadSeq) restoreDrawings(false) }, 0);  /* …then rebuild on the new ones */
+  }
   catch(e){ callback([], false) }
 });
 
@@ -640,23 +681,13 @@ async function load(){
   clearDrawings();
   chart.clearData();
   try{
-    let bars = await klines();
+    const bars = await klines();
     if (seq !== loadSeq) return;
-    /* make sure the loaded history reaches back to the oldest saved drawing;
-       otherwise its anchor gets clamped to the first candle and the drawing stretches */
-    const ts = store.get('draw_' + symbol, []).flatMap(d => (d.points || []).map(p => p.timestamp)).filter(Number.isFinite);
-    const minTs = ts.length ? Math.min(...ts) : Infinity;
-    for (let i = 0; i < 15 && bars.length && bars[0].timestamp > minTs; i++){
-      $('status').textContent = 'Memuat histori untuk drawing lama… (' + (i + 1) + ')';
-      const older = await klines(bars[0].timestamp - 1);
-      if (seq !== loadSeq) return;
-      if (!older.length) break;
-      bars = older.concat(bars);
-      if (older.length < 1000) break;
-    }
+    /* old drawings outside the loaded candles are placed by extrapolated index (tsToIdx), no extra history needed */
     const info = symbolsInfo[symbol];
     if (info) chart.setPriceVolumePrecision(info.p, info.v);
     chart.applyNewData(bars, bars.length === 1000);
+    dataTf = tf;
     restoreDrawings();
     $('status').textContent = '';
     stream(seq);
