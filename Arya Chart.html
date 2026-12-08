@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arya Chart</title>
+<style>
+:root{--bg:#0e1116;--panel:#151a21;--line:#232a33;--ink:#d6dbe1;--mute:#7d8794;--acc:#2f81f7;--up:#26a69a;--dn:#ef5350}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:13px/1.4 -apple-system,Segoe UI,Inter,Roboto,sans-serif;display:grid;grid-template-rows:auto 1fr;grid-template-columns:44px 1fr 260px;grid-template-areas:"top top top" "tools chart side";overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+.top{grid-area:top;display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+.top input{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:140px;text-transform:uppercase}
+.btn{background:transparent;border:1px solid transparent;border-radius:6px;padding:5px 8px;cursor:pointer;color:var(--mute);white-space:nowrap}
+.btn:hover{background:#1e252e;color:var(--ink)}
+.btn.on{color:var(--acc);background:#16263d}
+.sep{width:1px;height:20px;background:var(--line);margin:0 4px}
+.sym{font-weight:700;font-size:15px;margin-right:4px}
+.px{font-variant-numeric:tabular-nums;font-weight:600}
+.tools{grid-area:tools;border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;align-items:center;padding:6px 0;gap:2px;overflow-y:auto}
+.tools .btn{width:36px;height:34px;padding:0;display:grid;place-items:center}
+.tools svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.6}
+#chart{grid-area:chart;position:relative}
+.side{grid-area:side;border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column}
+.side h3{margin:0;padding:10px 12px 6px;font-size:12px;color:var(--mute);font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.wl{overflow-y:auto;flex:1}
+.row{display:grid;grid-template-columns:1fr auto auto 18px;gap:8px;padding:7px 12px;cursor:pointer;align-items:center;font-variant-numeric:tabular-nums}
+.row:hover{background:#1b2129}.row.cur{background:#16263d}
+.row .x{color:var(--mute);opacity:0;border:0;background:none;cursor:pointer;padding:0}
+.row:hover .x{opacity:1}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.foot{border-top:1px solid var(--line);padding:8px 12px;display:flex;flex-direction:column;gap:6px;color:var(--mute);font-size:12px}
+.foot .btn{border-color:var(--line);text-align:center}
+.status{position:absolute;left:12px;top:10px;z-index:5;color:#e3b341;font-size:12px;pointer-events:none;max-width:70%}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;place-items:center;z-index:50}
+.modal.open{display:grid}
+.dlg{background:var(--panel);border:1px solid var(--line);border-radius:10px;width:min(560px,94vw);max-height:90vh;display:flex;flex-direction:column}
+.dlg header{padding:12px 16px;border-bottom:1px solid var(--line);font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.dlg .body{padding:12px 16px;overflow-y:auto;display:grid;gap:12px}
+.dlg footer{padding:10px 16px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.dlg footer .btn{border-color:var(--line)}
+.dlg footer .pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+.lv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px}
+.lv label,.opt label{display:flex;gap:6px;align-items:center}
+.lv input[type=number]{width:72px;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:4px 6px}
+.lv input[type=color]{width:26px;height:24px;border:0;padding:0;background:none;cursor:pointer}
+.opt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}
+.opt select,.opt input[type=range]{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:3px}
+.sub{color:var(--mute);font-size:12px;font-weight:600}
+#posForm input{width:110px;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:4px 6px}
+#posForm label{justify-content:space-between}
+@media(max-width:800px){body{grid-template-columns:44px 1fr;grid-template-areas:"top top" "tools chart"}.side{display:none}}
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="sym" id="symName">BTCUSDT</span><span class="px" id="symPx">–</span><span id="symChg"></span>
+  <div class="sep"></div>
+  <input id="symInput" list="symList" placeholder="Cari koin…" autocomplete="off"><datalist id="symList"></datalist>
+  <div class="sep"></div>
+  <span id="tfs"></span>
+  <div class="sep"></div>
+  <span id="inds"></span>
+  <div class="sep"></div>
+  <button class="btn" id="magnet" title="Magnet: nempel ke OHLC">Magnet</button>
+  <button class="btn" id="fibDefBtn" title="Setting default Fibonacci">Fib ⚙</button>
+</div>
+
+<div class="tools" id="tools"></div>
+<div id="chart"><div class="status" id="status">Memuat…</div></div>
+
+<div class="side">
+  <h3>Watchlist <button class="btn" id="addWl" title="Tambah koin aktif ke watchlist">+ Tambah</button></h3>
+  <div class="wl" id="wl"></div>
+  <div class="foot">
+    <div>Drawing tersimpan otomatis di browser ini. Klik kanan / Delete untuk hapus drawing.</div>
+    <button class="btn" id="clearAll">Hapus semua drawing koin ini</button>
+    <button class="btn" id="exportBtn">Backup drawing (.json)</button>
+    <button class="btn" id="importBtn">Restore dari backup</button>
+    <input type="file" id="importFile" accept=".json" hidden>
+    <span id="drawCount"></span>
+    <span>Sumber data: <b id="srcName">Binance Futures</b></span>
+  </div>
+</div>
+
+<div class="modal" id="fibModal">
+  <div class="dlg">
+    <header><span id="fibTitle">Setting Fibonacci</span><button class="btn" id="fibClose">✕</button></header>
+    <div class="body">
+      <div class="sub">Level</div>
+      <div class="lv" id="fibLevels"></div>
+      <button class="btn" id="fibAddLv" style="justify-self:start;border-color:var(--line)">+ Tambah level</button>
+      <div class="sub">Tampilan</div>
+      <div class="opt">
+        <label><input type="checkbox" id="fo_reverse"> Reverse</label>
+        <label><input type="checkbox" id="fo_trend"> Trend line (garis diagonal)</label>
+        <label><input type="checkbox" id="fo_extL"> Extend ke kiri</label>
+        <label><input type="checkbox" id="fo_extR"> Extend ke kanan</label>
+        <label><input type="checkbox" id="fo_showLv"> Tampilkan level</label>
+        <label><input type="checkbox" id="fo_showPx"> Tampilkan harga</label>
+        <label>Level sebagai <select id="fo_lvAs"><option value="value">Nilai (0.618)</option><option value="percent">Persen (61.8%)</option></select></label>
+        <label>Posisi label <select id="fo_pos"><option value="left">Kiri</option><option value="right">Kanan</option></select></label>
+        <label><input type="checkbox" id="fo_bg"> Background</label>
+        <label>Transparansi <input type="range" id="fo_op" min="0" max="60" step="2"></label>
+        <label>Tebal garis <select id="fo_w"><option>1</option><option>2</option><option>3</option></select></label>
+        <label>Ukuran teks <select id="fo_fs"><option>10</option><option>11</option><option>12</option><option>13</option></select></label>
+      </div>
+    </div>
+    <footer>
+      <button class="btn" id="fibReset">Reset ke bawaan</button>
+      <button class="btn" id="fibSaveDef">Jadikan default</button>
+      <button class="btn pri" id="fibApply">Terapkan</button>
+    </footer>
+  </div>
+</div>
+
+<div class="modal" id="posModal">
+  <div class="dlg" style="width:min(440px,94vw)">
+    <header><span id="posTitle">Setting Posisi</span><button class="btn" id="posClose">✕</button></header>
+    <div class="body">
+      <div class="opt" id="posForm">
+        <label>Entry <input type="number" step="any" id="ps_entry"></label>
+        <label>Lebar (bar) <input type="number" min="3" step="1" id="ps_bars"></label>
+        <label>Take profit <input type="number" step="any" id="ps_tp"></label>
+        <label>Stop loss <input type="number" step="any" id="ps_sl"></label>
+        <label>Modal ($) <input type="number" min="0" step="any" id="ps_acct"></label>
+        <label>Risiko (%) <input type="number" min="0" step="any" id="ps_risk"></label>
+      </div>
+      <div id="posCalc" style="font-variant-numeric:tabular-nums;color:var(--mute);line-height:1.7"></div>
+    </div>
+    <footer>
+      <button class="btn" id="posDefBtn">Jadikan default (% TP/SL, lebar, modal, risiko)</button>
+      <button class="btn pri" id="posApply">Terapkan</button>
+    </footer>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/klinecharts@9.8.12/dist/umd/klinecharts.min.js"></script>
+<script>
+{
+const SOURCES = [
+  {name:'Binance Futures', base:'https://fapi.binance.com/fapi/v1', ws:'wss://fstream.binance.com/ws/', fut:true},
+  {name:'Binance Spot (mirror publik)', base:'https://data-api.binance.vision/api/v3', ws:'wss://data-stream.binance.vision/ws/', fut:false},
+  {name:'Binance Spot', base:'https://api.binance.com/api/v3', ws:'wss://stream.binance.com:9443/ws/', fut:false}
+];
+let srcIdx = 0;
+const SRC = () => SOURCES[srcIdx];
+/* fetch with automatic fallback to the next source on network failure */
+async function api(path){
+  let lastErr;
+  for (let i = srcIdx; i < SOURCES.length; i++){
+    try{
+      const r = await fetch(SOURCES[i].base + path);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      if (i !== srcIdx){ srcIdx = i; const el = document.getElementById('srcName'); if (el) el.textContent = SRC().name }
+      return j;
+    }catch(e){ lastErr = e }
+  }
+  throw lastErr;
+}
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('ac_'+k); return v ? JSON.parse(v) : d }catch(e){ return d } },
+  set(k, v){ try{ localStorage.setItem('ac_'+k, JSON.stringify(v)) }catch(e){ $('status').textContent = 'Gagal menyimpan: ' + e.message } }
+};
+
+const TFS = ['1m','5m','15m','1h','4h','1d','1w'];
+const TOOLS = [
+  ['segment','Trend line','<path d="M3 17L17 3"/><circle cx="3" cy="17" r="1.5"/><circle cx="17" cy="3" r="1.5"/>'],
+  ['rayLine','Ray','<path d="M3 17L19 1"/><circle cx="3" cy="17" r="1.5"/>'],
+  ['straightLine','Extended line','<path d="M0 20L20 0"/>'],
+  ['horizontalStraightLine','Horizontal line','<path d="M0 10H20"/>'],
+  ['horizontalRayLine','Horizontal ray','<path d="M4 10H20"/><circle cx="4" cy="10" r="1.5"/>'],
+  ['priceLine','Price line','<path d="M2 12H12"/><rect x="12" y="8" width="7" height="8" rx="1"/>'],
+  ['verticalStraightLine','Vertical line','<path d="M10 0V20"/>'],
+  ['parallelStraightLine','Parallel channel','<path d="M1 14L14 1M6 19L19 6"/>'],
+  ['priceChannelLine','Price channel','<path d="M1 15L15 1M1 19L19 1M5 19L19 5"/>'],
+  ['fibTV','Fib retracement (dobel-klik untuk setting)','<path d="M1 3H19M1 8H19M1 12H19M1 17H19"/>'],
+  ['rectZone','Rectangle / zone','<rect x="2" y="5" width="16" height="10"/>'],
+  ['simpleAnnotation','Teks / catatan','<path d="M4 4H16M10 4V17"/>'],
+  ['longPos','Long position (dobel-klik untuk setting)','<rect x="3" y="3" width="14" height="8" stroke="#26a69a"/><rect x="3" y="11" width="14" height="6" stroke="#ef5350"/>'],
+  ['shortPos','Short position (dobel-klik untuk setting)','<rect x="3" y="3" width="14" height="6" stroke="#ef5350"/><rect x="3" y="9" width="14" height="8" stroke="#26a69a"/>']
+];
+const INDS = {VOL:false, EMA:true, BOLL:false, RSI:false, MACD:false};
+
+let symbol = store.get('symbol','BTCUSDT');
+let tf = store.get('tf','4h');
+let indState = Object.assign({}, INDS, store.get('inds',{}));
+let magnet = store.get('magnet', false);
+let watchlist = store.get('wl', ['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT']);
+let symbolsInfo = {};
+let ws = null, selectedId = null, tracked = new Set(), loadingDrawings = false;
+
+/* custom rectangle overlay */
+klinecharts.registerOverlay({
+  name:'rectZone', totalStep:3, needDefaultPointFigure:true, needDefaultXAxisFigure:true, needDefaultYAxisFigure:true,
+  styles:{polygon:{style:'stroke_fill', color:'rgba(47,129,247,0.14)', borderColor:'#2f81f7', borderSize:1}},
+  createPointFigures:({coordinates}) => {
+    if (coordinates.length < 2) return [];
+    const [a,b] = coordinates;
+    return [{type:'polygon', attrs:{coordinates:[a,{x:b.x,y:a.y},b,{x:a.x,y:b.y}]}}];
+  }
+});
+
+const chart = klinecharts.init('chart', {
+  styles:{
+    grid:{horizontal:{color:'#1a2029'}, vertical:{color:'#1a2029'}},
+    candle:{
+      bar:{upColor:'#26a69a', downColor:'#ef5350', upBorderColor:'#26a69a', downBorderColor:'#ef5350', upWickColor:'#26a69a', downWickColor:'#ef5350'},
+      priceMark:{last:{upColor:'#26a69a', downColor:'#ef5350'}},
+      tooltip:{text:{color:'#a9b1bb'}}
+    },
+    xAxis:{axisLine:{color:'#232a33'}, tickText:{color:'#7d8794'}},
+    yAxis:{axisLine:{color:'#232a33'}, tickText:{color:'#7d8794'}},
+    separator:{color:'#232a33'},
+    crosshair:{horizontal:{line:{color:'#56606c'}}, vertical:{line:{color:'#56606c'}}},
+    overlay:{line:{color:'#2f81f7'}, point:{color:'#2f81f7', borderColor:'rgba(47,129,247,.35)', activeColor:'#2f81f7', activeBorderColor:'rgba(47,129,247,.35)'}}
+  }
+});
+window.addEventListener('resize', () => chart.resize());
+
+/* ---------- drawings ---------- */
+const dKey = () => 'draw_' + symbol;
+function saveDrawings(){
+  if (loadingDrawings) return;
+  const list = [];
+  for (const id of tracked){
+    const o = chart.getOverlayById(id);
+    if (!o) continue;
+    list.push({name:o.name, points:o.points.map(p => ({timestamp:p.timestamp, value:p.value})), extendData:o.extendData ?? null});
+  }
+  store.set(dKey(), list);
+  $('drawCount').textContent = list.length + ' drawing di ' + symbol;
+}
+const handlers = {
+  onDrawEnd: ({overlay}) => {
+    tracked.add(overlay.id);
+    if (isPos(overlay.name) && overlay.points.length < 3) expandPos(overlay);
+    setTimeout(saveDrawings); return false
+  },
+  onPressedMoveEnd: () => { setTimeout(saveDrawings); return false },
+  onRemoved: ({overlay}) => { tracked.delete(overlay.id); if (selectedId === overlay.id) selectedId = null; setTimeout(saveDrawings); return false },
+  onSelected: ({overlay}) => { selectedId = overlay.id; return false },
+  onDeselected: () => { selectedId = null; return false },
+  onDoubleClick: ({overlay}) => { if (overlay.name === 'fibTV') openFibFor(overlay.id); else if (isPos(overlay.name)) openPos(overlay.id); return false }
+};
+const mode = () => magnet ? 'strong_magnet' : 'normal';
+
+function startDraw(name){
+  let extendData;
+  if (name === 'fibTV') extendData = clone(fibDefault);
+  if (isPos(name)) extendData = clone(posDefault);
+  if (name === 'simpleAnnotation'){
+    extendData = window.prompt('Teks catatan:', '');
+    if (!extendData) return;
+  }
+  const nid = chart.createOverlay({name, mode:mode(), extendData, ...handlers});
+}
+function restoreDrawings(){
+  chart.removeOverlay();
+  tracked.clear();
+  loadingDrawings = true;
+  for (const d of store.get(dKey(), [])){
+    const id = chart.createOverlay({name:d.name, points:d.points, extendData:d.extendData ?? undefined, mode:mode(), ...handlers});
+    if (id) tracked.add(id);
+  }
+  loadingDrawings = false;
+  $('drawCount').textContent = tracked.size + ' drawing di ' + symbol;
+}
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId && !['INPUT','SELECT'].includes(document.activeElement.tagName) && !$('fibModal').classList.contains('open') && !$('posModal').classList.contains('open')){
+    chart.removeOverlay(selectedId);
+  }
+});
+$('clearAll').onclick = () => {
+  if (!tracked.size) return;
+  if (!window.confirm('Hapus semua ' + tracked.size + ' drawing di ' + symbol + '?')) return;
+  for (const id of [...tracked]) chart.removeOverlay(id);
+  tracked.clear(); saveDrawings();
+};
+$('exportBtn').onclick = () => {
+  const all = {};
+  for (let i = 0; i < localStorage.length; i++){
+    const k = localStorage.key(i);
+    if (k.startsWith('ac_')) all[k] = localStorage.getItem(k);
+  }
+  const blob = new Blob([JSON.stringify(all)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'arya-chart-backup-' + new Date().toLocaleDateString('sv') + '.json';
+  a.click();
+};
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try{
+    const data = JSON.parse(await f.text());
+    for (const [k,v] of Object.entries(data)) if (k.startsWith('ac_')) localStorage.setItem(k, v);
+    location.reload();
+  }catch(err){ $('status').textContent = 'File backup tidak valid' }
+};
+
+/* ---------- Fibonacci (TradingView-style, configurable) ---------- */
+const FIB_BUILTIN = {
+  levels:[
+    {v:0,c:'#787b86',on:true},{v:0.236,c:'#f23645',on:true},{v:0.382,c:'#ff9800',on:true},{v:0.5,c:'#4caf50',on:true},
+    {v:0.618,c:'#089981',on:true},{v:0.786,c:'#00bcd4',on:true},{v:1,c:'#787b86',on:true},{v:1.618,c:'#2962ff',on:true},
+    {v:2.618,c:'#f23645',on:false},{v:3.618,c:'#9c27b0',on:false},{v:4.236,c:'#e91e63',on:false},{v:-0.618,c:'#2962ff',on:false}
+  ],
+  reverse:false, trend:true, extL:false, extR:false, showLv:true, showPx:true, lvAs:'value', pos:'left',
+  bg:true, op:12, w:1, fs:11
+};
+const clone = o => JSON.parse(JSON.stringify(o));
+let fibDefault = Object.assign(clone(FIB_BUILTIN), store.get('fibDefault', {}));
+const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})` };
+
+klinecharts.registerOverlay({
+  name:'fibTV', totalStep:3, needDefaultPointFigure:true, needDefaultXAxisFigure:true, needDefaultYAxisFigure:true,
+  createPointFigures:({overlay, coordinates, bounding, precision, yAxis}) => {
+    if (coordinates.length < 2) return [];
+    const st = Object.assign(clone(FIB_BUILTIN), overlay.extendData || {});
+    const pts = overlay.points;
+    if (pts.length < 2 || typeof pts[0].value !== 'number' || typeof pts[1].value !== 'number') return [];
+    let [c0, c1] = coordinates, v0 = pts[0].value, v1 = pts[1].value;
+    if (st.reverse){ [v0, v1] = [v1, v0]; }
+    const y0 = st.reverse ? c1.y : c0.y, y1 = st.reverse ? c0.y : c1.y;
+    const xs = st.extL ? 0 : Math.min(c0.x, c1.x);
+    const xe = st.extR ? bounding.width : Math.max(c0.x, c1.x);
+    const prec = (yAxis?.isInCandle() ?? true) ? precision.price : precision.excludePriceVolumeMax;
+    const lv = st.levels.filter(l => l.on && isFinite(l.v)).sort((a,b) => a.v - b.v);
+    const figs = [];
+    const yOf = l => y1 + (y0 - y1) * l.v;
+    if (st.bg){
+      for (let i = 0; i < lv.length - 1; i++){
+        const ya = yOf(lv[i]), yb = yOf(lv[i+1]);
+        figs.push({type:'polygon', ignoreEvent:true, attrs:{coordinates:[{x:xs,y:ya},{x:xe,y:ya},{x:xe,y:yb},{x:xs,y:yb}]}, styles:{style:'fill', color:rgba(lv[i+1].c, st.op/100)}});
+      }
+    }
+    for (const l of lv){
+      const y = yOf(l);
+      figs.push({type:'line', attrs:{coordinates:[{x:xs,y},{x:xe,y}]}, styles:{color:l.c, size:+st.w}});
+      const parts = [];
+      if (st.showLv) parts.push(st.lvAs === 'percent' ? +(l.v*100).toFixed(1) + '%' : String(l.v));
+      if (st.showPx) parts.push('(' + (v1 + (v0 - v1) * l.v).toFixed(prec) + ')');
+      if (parts.length){
+        const left = st.pos === 'left';
+        figs.push({type:'text', ignoreEvent:true,
+          attrs:{x: left ? xs + 4 : xe - 4, y: y - 2, text: parts.join(' '), align: left ? 'left' : 'right', baseline:'bottom'},
+          styles:{color:l.c, size:+st.fs, backgroundColor:'transparent', borderSize:0, paddingLeft:0, paddingRight:0, paddingTop:0, paddingBottom:0}});
+      }
+    }
+    if (st.trend){
+      figs.push({type:'line', attrs:{coordinates:[c0, c1]}, styles:{color:'#787b86', size:1, style:'dashed', dashedValue:[4,4]}});
+    }
+    return figs;
+  }
+});
+
+/* settings dialog */
+let fibEditId = null, fibWork = null;
+const FO = ['reverse','trend','extL','extR','showLv','showPx','bg'];
+function renderFibLevels(){
+  $('fibLevels').innerHTML = fibWork.levels.map((l,i) =>
+    `<label><input type="checkbox" data-k="on" data-i="${i}" ${l.on ? 'checked' : ''}><input type="number" step="0.001" data-k="v" data-i="${i}" value="${l.v}"><input type="color" data-k="c" data-i="${i}" value="${l.c}"><button class="btn" data-rm="${i}" title="Hapus level">×</button></label>`).join('');
+}
+function openFib(id){
+  fibEditId = id;
+  const o = id ? chart.getOverlayById(id) : null;
+  fibWork = Object.assign(clone(FIB_BUILTIN), clone(o ? (o.extendData || {}) : fibDefault));
+  $('fibTitle').textContent = id ? 'Setting Fibonacci (drawing ini)' : 'Setting default Fibonacci (untuk fib baru)';
+  $('fibApply').textContent = id ? 'Terapkan' : 'Simpan default';
+  $('fibSaveDef').style.display = id ? '' : 'none';
+  renderFibLevels();
+  for (const k of FO) $('fo_' + k).checked = !!fibWork[k];
+  $('fo_lvAs').value = fibWork.lvAs; $('fo_pos').value = fibWork.pos; $('fo_op').value = fibWork.op;
+  $('fo_w').value = fibWork.w; $('fo_fs').value = fibWork.fs;
+  $('fibModal').classList.add('open');
+}
+function readFib(){
+  for (const k of FO) fibWork[k] = $('fo_' + k).checked;
+  fibWork.lvAs = $('fo_lvAs').value; fibWork.pos = $('fo_pos').value; fibWork.op = +$('fo_op').value;
+  fibWork.w = +$('fo_w').value; fibWork.fs = +$('fo_fs').value;
+  return fibWork;
+}
+function previewFib(){ if (fibEditId) chart.overrideOverlay({id:fibEditId, extendData:clone(readFib())}) }
+$('fibLevels').addEventListener('input', e => {
+  const i = e.target.dataset.i, k = e.target.dataset.k; if (i == null) return;
+  const l = fibWork.levels[i];
+  if (k === 'on') l.on = e.target.checked; else if (k === 'v') l.v = parseFloat(e.target.value); else l.c = e.target.value;
+  previewFib();
+});
+$('fibLevels').addEventListener('click', e => {
+  const r = e.target.closest('[data-rm]'); if (!r) return;
+  e.preventDefault(); fibWork.levels.splice(+r.dataset.rm, 1); renderFibLevels(); previewFib();
+});
+document.querySelector('#fibModal .opt').addEventListener('input', previewFib);
+$('fibAddLv').onclick = () => { fibWork.levels.push({v:1.272, c:'#ffeb3b', on:true}); renderFibLevels(); previewFib() };
+let fibBackup = null;
+const closeFib = (revert) => {
+  if (revert && fibEditId && fibBackup) chart.overrideOverlay({id:fibEditId, extendData:fibBackup});
+  $('fibModal').classList.remove('open'); fibEditId = null; fibBackup = null;
+};
+$('fibClose').onclick = () => closeFib(true);
+$('fibModal').addEventListener('click', e => { if (e.target.id === 'fibModal') closeFib(true) });
+$('fibReset').onclick = () => { fibWork = clone(FIB_BUILTIN); const id = fibEditId; openFibWith(id) };
+function openFibWith(id){ const keep = fibWork; openFib(id); fibWork = keep; renderFibLevels();
+  for (const k of FO) $('fo_' + k).checked = !!fibWork[k];
+  $('fo_lvAs').value = fibWork.lvAs; $('fo_pos').value = fibWork.pos; $('fo_op').value = fibWork.op; $('fo_w').value = fibWork.w; $('fo_fs').value = fibWork.fs;
+  previewFib() }
+$('fibSaveDef').onclick = () => { fibDefault = clone(readFib()); store.set('fibDefault', fibDefault); $('fibSaveDef').textContent = 'Tersimpan ✓'; setTimeout(() => $('fibSaveDef').textContent = 'Jadikan default', 1200) };
+$('fibApply').onclick = () => {
+  const st = clone(readFib());
+  if (fibEditId){ chart.overrideOverlay({id:fibEditId, extendData:st}); saveDrawings() }
+  else { fibDefault = st; store.set('fibDefault', st) }
+  closeFib(false);
+};
+$('fibDefBtn').onclick = () => openFib(null);
+function openFibFor(id){ const o = chart.getOverlayById(id); fibBackup = o ? clone(o.extendData || {}) : null; openFib(id) }
+
+/* ---------- Long / Short position tool ---------- */
+const isPos = n => n === 'longPos' || n === 'shortPos';
+const POS_BUILTIN = {tpPct:2, slPct:1, bars:30, acct:0, risk:1};
+let posDefault = Object.assign(clone(POS_BUILTIN), store.get('posDefault', {}));
+function expandPos(o){
+  const e = o.points[0], st = Object.assign(clone(POS_BUILTIN), o.extendData || {});
+  const dir = o.name === 'longPos' ? 1 : -1;
+  const tp = e.value * (1 + dir * st.tpPct / 100), sl = e.value * (1 - dir * st.slPct / 100);
+  chart.overrideOverlay({id:o.id, points:[
+    {timestamp:e.timestamp, value:e.value}, {timestamp:e.timestamp, value:tp}, {timestamp:e.timestamp, value:sl}]});
+}
+function posCalc(name, entry, tp, sl, st){
+  const dir = name === 'longPos' ? 1 : -1;
+  const rew = (tp - entry) * dir, rsk = (entry - sl) * dir;
+  const rr = rsk > 0 ? rew / rsk : 0;
+  const out = {rr, tpPct: rew / entry * 100, slPct: rsk / entry * 100, qty:0, riskUsd:0, rewUsd:0, notional:0};
+  if (st.acct > 0 && st.risk > 0 && rsk > 0){
+    out.riskUsd = st.acct * st.risk / 100;
+    out.qty = out.riskUsd / rsk;
+    out.rewUsd = out.qty * rew;
+    out.notional = out.qty * entry;
+  }
+  return out;
+}
+const money = v => '$' + v.toLocaleString('en-US', {maximumFractionDigits:2});
+const POS_TXT = {color:'#ffffff', size:11, backgroundColor:'transparent', borderSize:0, paddingLeft:4, paddingRight:4, paddingTop:2, paddingBottom:2};
+const posTemplate = name => ({
+  name, totalStep:2, needDefaultPointFigure:true, needDefaultXAxisFigure:false, needDefaultYAxisFigure:true,
+  performEventPressedMove:({points, performPointIndex}) => {
+    if (points.length < 3) return;
+    if (performPointIndex === 0){
+      for (const i of [1,2]){ points[i].timestamp = points[0].timestamp; points[i].dataIndex = points[0].dataIndex }
+    } else {
+      const p = points[performPointIndex]; p.timestamp = points[0].timestamp; p.dataIndex = points[0].dataIndex;
+    }
+  },
+  createPointFigures:({overlay, coordinates, barSpace, precision, yAxis}) => {
+    if (!coordinates.length || !yAxis) return [];
+    const st = Object.assign(clone(POS_BUILTIN), overlay.extendData || {});
+    const dir = name === 'longPos' ? 1 : -1;
+    const pts = overlay.points;
+    const entry = pts[0].value;
+    const tp = pts.length > 2 ? pts[1].value : entry * (1 + dir * st.tpPct / 100);
+    const sl = pts.length > 2 ? pts[2].value : entry * (1 - dir * st.slPct / 100);
+    const x0 = coordinates[0].x, x1 = x0 + Math.max(3, st.bars) * barSpace.bar;
+    const ye = coordinates[0].y, yt = yAxis.convertToPixel(tp), ys = yAxis.convertToPixel(sl);
+    const c = posCalc(name, entry, tp, sl, st), pr = precision.price;
+    const box = (ya, yb, col) => ({type:'polygon', attrs:{coordinates:[{x:x0,y:ya},{x:x1,y:ya},{x:x1,y:yb},{x:x0,y:yb}]}, styles:{style:'fill', color:col}});
+    const cx = (x0 + x1) / 2;
+    const lbl = (y, text, bg, base) => ({type:'text', ignoreEvent:true, attrs:{x:cx, y, text, align:'center', baseline:base}, styles:{...POS_TXT, backgroundColor:bg}});
+    const tpTop = yt < ye;
+    const tpTxt = `Target: ${tp.toFixed(pr)} (${c.tpPct >= 0 ? '+' : ''}${c.tpPct.toFixed(2)}%)` + (c.qty ? ` · ${money(c.rewUsd)}` : '');
+    const slTxt = `Stop: ${sl.toFixed(pr)} (${c.slPct.toFixed(2)}%)` + (c.qty ? ` · ${money(c.riskUsd)}` : '');
+    const enTxt = `${name === 'longPos' ? 'Long' : 'Short'} ${entry.toFixed(pr)} · R:R ${c.rr.toFixed(2)}` + (c.qty ? ` · Qty ${+c.qty.toPrecision(4)} (${money(c.notional)})` : '');
+    return [
+      box(ye, yt, 'rgba(38,166,154,0.22)'),
+      box(ye, ys, 'rgba(239,83,80,0.22)'),
+      {type:'line', attrs:{coordinates:[{x:x0,y:ye},{x:x1,y:ye}]}, styles:{color:'#9aa4b0', size:1}},
+      lbl(yt + (tpTop ? -4 : 4), tpTxt, 'rgba(38,166,154,0.9)', tpTop ? 'bottom' : 'top'),
+      lbl(ys + (tpTop ? 4 : -4), slTxt, 'rgba(239,83,80,0.9)', tpTop ? 'top' : 'bottom'),
+      lbl(ye + (tpTop ? 4 : -4), enTxt, 'rgba(60,70,82,0.92)', tpTop ? 'top' : 'bottom')
+    ];
+  }
+});
+klinecharts.registerOverlay(posTemplate('longPos'));
+klinecharts.registerOverlay(posTemplate('shortPos'));
+
+let posEditId = null;
+const PSF = ['entry','tp','sl','bars','acct','risk'];
+function posFormVals(){ const v = {}; for (const k of PSF) v[k] = parseFloat($('ps_' + k).value) || 0; return v }
+function renderPosCalc(){
+  const o = chart.getOverlayById(posEditId); if (!o) return;
+  const v = posFormVals();
+  const c = posCalc(o.name, v.entry, v.tp, v.sl, v);
+  const warn = c.rr <= 0 ? '<br><span class="dn">TP/SL terbalik untuk arah ini.</span>' : '';
+  $('posCalc').innerHTML = `R:R <b>${c.rr.toFixed(2)}</b> · TP ${c.tpPct.toFixed(2)}% · SL ${c.slPct.toFixed(2)}%` +
+    (c.qty ? `<br>Qty <b>${+c.qty.toPrecision(5)}</b> · Nominal ${money(c.notional)}<br>Risiko ${money(c.riskUsd)} · Potensi profit ${money(c.rewUsd)}` : '<br>Isi modal & risiko untuk hitung ukuran posisi.') + warn;
+}
+function openPos(id){
+  const o = chart.getOverlayById(id); if (!o || o.points.length < 3) return;
+  posEditId = id;
+  const st = Object.assign(clone(POS_BUILTIN), o.extendData || {});
+  const pr = symbolsInfo[symbol]?.p ?? 4;
+  $('posTitle').textContent = 'Setting ' + (o.name === 'longPos' ? 'Long' : 'Short') + ' Position';
+  $('ps_entry').value = o.points[0].value.toFixed(pr); $('ps_tp').value = o.points[1].value.toFixed(pr); $('ps_sl').value = o.points[2].value.toFixed(pr);
+  $('ps_bars').value = st.bars; $('ps_acct').value = st.acct || ''; $('ps_risk').value = st.risk;
+  renderPosCalc();
+  $('posModal').classList.add('open');
+}
+$('posForm').addEventListener('input', renderPosCalc);
+const closePos = () => { $('posModal').classList.remove('open'); posEditId = null };
+$('posClose').onclick = closePos;
+$('posModal').addEventListener('click', e => { if (e.target.id === 'posModal') closePos() });
+$('posApply').onclick = () => {
+  const o = chart.getOverlayById(posEditId); if (!o) return closePos();
+  const v = posFormVals(), t = o.points[0].timestamp;
+  const st = Object.assign(clone(POS_BUILTIN), o.extendData || {}, {bars:Math.max(3, Math.round(v.bars)), acct:v.acct, risk:v.risk});
+  chart.overrideOverlay({id:o.id, extendData:st, points:[{timestamp:t, value:v.entry}, {timestamp:t, value:v.tp}, {timestamp:t, value:v.sl}]});
+  saveDrawings(); closePos();
+};
+$('posDefBtn').onclick = () => {
+  const o = chart.getOverlayById(posEditId); if (!o) return;
+  const v = posFormVals(), dir = o.name === 'longPos' ? 1 : -1;
+  posDefault = {tpPct:Math.abs((v.tp - v.entry) / v.entry * 100) || POS_BUILTIN.tpPct, slPct:Math.abs((v.entry - v.sl) / v.entry * 100) || POS_BUILTIN.slPct,
+    bars:Math.max(3, Math.round(v.bars)), acct:v.acct, risk:v.risk};
+  store.set('posDefault', posDefault);
+  $('posDefBtn').textContent = 'Tersimpan ✓'; setTimeout(() => $('posDefBtn').textContent = 'Jadikan default (% TP/SL, lebar, modal, risiko)', 1200);
+};
+
+/* ---------- toolbar ---------- */
+$('tools').innerHTML = TOOLS.map(([n,t,svg]) => `<button class="btn" data-t="${n}" title="${t}"><svg viewBox="0 0 20 20">${svg}</svg></button>`).join('');
+$('tools').onclick = e => { const b = e.target.closest('[data-t]'); if (b) startDraw(b.dataset.t) };
+
+$('tfs').innerHTML = TFS.map(t => `<button class="btn" data-tf="${t}">${t}</button>`).join('');
+$('tfs').onclick = e => { const b = e.target.closest('[data-tf]'); if (b){ tf = b.dataset.tf; store.set('tf', tf); load() } };
+
+$('inds').innerHTML = Object.keys(INDS).map(n => `<button class="btn" data-i="${n}">${n}</button>`).join('');
+$('inds').onclick = e => { const b = e.target.closest('[data-i]'); if (b){ indState[b.dataset.i] = !indState[b.dataset.i]; store.set('inds', indState); applyInds() } };
+
+$('magnet').onclick = () => {
+  magnet = !magnet; store.set('magnet', magnet);
+  $('magnet').classList.toggle('on', magnet);
+  for (const id of tracked) chart.overrideOverlay({id, mode:mode()});
+};
+$('magnet').classList.toggle('on', magnet);
+
+const mainInds = {EMA:{name:'EMA', calcParams:[21,50,200]}, BOLL:{name:'BOLL'}};
+const paneIds = {};
+function applyInds(){
+  for (const n of Object.keys(INDS)){
+    const on = indState[n];
+    if (mainInds[n]){
+      chart.removeIndicator('candle_pane', n);
+      if (on) chart.createIndicator(mainInds[n], true, {id:'candle_pane'});
+    } else {
+      if (paneIds[n]){ chart.removeIndicator(paneIds[n], n); delete paneIds[n] }
+      if (on) paneIds[n] = chart.createIndicator(n, false, {height:90});
+    }
+  }
+  document.querySelectorAll('[data-i]').forEach(b => b.classList.toggle('on', !!indState[b.dataset.i]));
+}
+
+/* ---------- data ---------- */
+const toBar = k => ({timestamp:+k[0], open:+k[1], high:+k[2], low:+k[3], close:+k[4], volume:+k[5]});
+async function klines(endTime){
+  return (await api(`/klines?symbol=${symbol}&interval=${tf}&limit=1000` + (endTime ? `&endTime=${endTime}` : ''))).map(toBar);
+}
+chart.setLoadDataCallback(async ({type, data, callback}) => {
+  if (type !== 'forward' || !data){ callback([], false); return }
+  try{ const older = await klines(data.timestamp - 1); callback(older, older.length === 1000) }
+  catch(e){ callback([], false) }
+});
+
+let loadSeq = 0;
+async function load(){
+  const seq = ++loadSeq;
+  $('symName').textContent = symbol;
+  document.querySelectorAll('[data-tf]').forEach(b => b.classList.toggle('on', b.dataset.tf === tf));
+  renderWl();
+  $('status').textContent = 'Memuat ' + symbol + ' ' + tf + '…';
+  if (ws){ ws.onclose = null; ws.close(); ws = null }
+  try{
+    const bars = await klines();
+    if (seq !== loadSeq) return;
+    const info = symbolsInfo[symbol];
+    if (info) chart.setPriceVolumePrecision(info.p, info.v);
+    chart.applyNewData(bars, bars.length === 1000);
+    restoreDrawings();
+    $('status').textContent = '';
+    stream(seq);
+  }catch(e){
+    $('status').innerHTML = 'Gagal ambil data ' + symbol + ' (' + String(e.message).replace(/[<>&]/g,'') + ').<br>Pastikan file dibuka langsung di Chrome (bukan di preview Claude), internet aktif, dan Binance tidak diblokir jaringan ini.';
+  }
+}
+function stream(seq){
+  ws = new WebSocket(SRC().ws + symbol.toLowerCase() + '@kline_' + tf);
+  ws.onmessage = ev => {
+    const k = JSON.parse(ev.data).k;
+    chart.updateData({timestamp:k.t, open:+k.o, high:+k.h, low:+k.l, close:+k.c, volume:+k.v});
+    $('symPx').textContent = fmt(+k.c, symbol);
+  };
+  ws.onclose = () => { if (seq === loadSeq) setTimeout(() => seq === loadSeq && stream(seq), 3000) };
+}
+function setSymbol(s){
+  s = (s || '').trim().toUpperCase();
+  if (!s) return;
+  if (!s.endsWith('USDT') && !s.endsWith('USDC') && symbolsInfo[s + 'USDT']) s += 'USDT';
+  symbol = s; store.set('symbol', s); $('symInput').value = ''; $('symInput').blur(); load();
+}
+$('symInput').addEventListener('change', e => setSymbol(e.target.value));
+$('symInput').addEventListener('keydown', e => { if (e.key === 'Enter') setSymbol(e.target.value) });
+
+const decimals = s => { const i = s.indexOf('.'); if (i < 0) return 0; return s.replace(/0+$/,'').length - i - 1 };
+async function loadInfo(){
+  try{
+    const j = await api('/exchangeInfo');
+    for (const s of j.symbols){
+      if (s.status !== 'TRADING' || (SRC().fut && s.contractType !== 'PERPETUAL') || (!SRC().fut && !/USDT$/.test(s.symbol))) continue;
+      const pf = s.filters.find(f => f.filterType === 'PRICE_FILTER');
+      const lf = s.filters.find(f => f.filterType === 'LOT_SIZE');
+      symbolsInfo[s.symbol] = {p: pf ? decimals(pf.tickSize) : s.pricePrecision, v: lf ? decimals(lf.stepSize) : 0};
+    }
+    const dl = $('symList');
+    Object.keys(symbolsInfo).sort().forEach(n => { const o = document.createElement('option'); o.value = n; dl.appendChild(o) });
+  }catch(e){}
+}
+const fmt = (v, s) => { const p = symbolsInfo[s]?.p ?? 2; return v.toLocaleString('en-US', {minimumFractionDigits:p, maximumFractionDigits:p}) };
+
+/* ---------- watchlist ---------- */
+let tick = {};
+function renderWl(){
+  $('wl').innerHTML = watchlist.map(s => {
+    const t = tick[s];
+    const chg = t ? +t.priceChangePercent : null;
+    const cls = chg == null ? '' : chg >= 0 ? 'up' : 'dn';
+    return `<div class="row ${s === symbol ? 'cur' : ''}" data-s="${s}"><b>${s.replace(/USDT$/,'')}</b><span>${t ? fmt(+t.lastPrice, s) : '–'}</span><span class="${cls}">${chg == null ? '' : (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%'}</span><button class="x" data-del="${s}" title="Hapus">×</button></div>`;
+  }).join('');
+  const t = tick[symbol];
+  if (t){
+    const c = +t.priceChangePercent;
+    $('symChg').textContent = (c >= 0 ? '+' : '') + c.toFixed(2) + '%';
+    $('symChg').className = c >= 0 ? 'up' : 'dn';
+  } else $('symChg').textContent = '';
+}
+$('wl').onclick = e => {
+  const d = e.target.closest('[data-del]');
+  if (d){ watchlist = watchlist.filter(s => s !== d.dataset.del); store.set('wl', watchlist); renderWl(); return }
+  const r = e.target.closest('[data-s]');
+  if (r){ symbol = r.dataset.s; store.set('symbol', symbol); load() }
+};
+$('addWl').onclick = () => { if (!watchlist.includes(symbol)){ watchlist.push(symbol); store.set('wl', watchlist); renderWl() } };
+async function refreshTick(){
+  try{
+    const j = await api('/ticker/24hr');
+    tick = {}; for (const t of j) tick[t.symbol] = t;
+    renderWl();
+  }catch(e){}
+}
+
+/* ---------- start ---------- */
+applyInds();
+loadInfo().then(load);
+refreshTick(); setInterval(refreshTick, 15000);
+}
+</script>
+</body>
+</html>
