@@ -640,8 +640,20 @@ async function load(){
   clearDrawings();
   chart.clearData();
   try{
-    const bars = await klines();
+    let bars = await klines();
     if (seq !== loadSeq) return;
+    /* make sure the loaded history reaches back to the oldest saved drawing;
+       otherwise its anchor gets clamped to the first candle and the drawing stretches */
+    const ts = store.get('draw_' + symbol, []).flatMap(d => (d.points || []).map(p => p.timestamp)).filter(Number.isFinite);
+    const minTs = ts.length ? Math.min(...ts) : Infinity;
+    for (let i = 0; i < 15 && bars.length && bars[0].timestamp > minTs; i++){
+      $('status').textContent = 'Memuat histori untuk drawing lama… (' + (i + 1) + ')';
+      const older = await klines(bars[0].timestamp - 1);
+      if (seq !== loadSeq) return;
+      if (!older.length) break;
+      bars = older.concat(bars);
+      if (older.length < 1000) break;
+    }
     const info = symbolsInfo[symbol];
     if (info) chart.setPriceVolumePrecision(info.p, info.v);
     chart.applyNewData(bars, bars.length === 1000);
